@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>私密画廊 | Secret Gallery (离线版)</title>
+    <!-- 引入 Tailwind CSS (样式库) - 如果这个加载慢，界面会暂时变丑，但功能不会坏 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 隐藏滚动条但允许滚动 */
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        .fade-in { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        /* 图标通用样式 */
+        .icon { width: 1.25rem; height: 1.25rem; display: inline-block; vertical-align: middle; }
+        .icon-lg { width: 2rem; height: 2rem; }
+        .icon-xl { width: 3rem; height: 3rem; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-800 antialiased selection:bg-blue-200">
+
+    <!-- ==================== 登录界面 ==================== -->
+    <div id="login-view" class="min-h-screen w-full relative flex items-center justify-center overflow-hidden">
+        <div class="absolute inset-0 z-0 opacity-40 scale-105" style="background-image: linear-gradient(to bottom right, #0f172a, #334155);"></div>
+        
+        <div class="relative z-10 w-full max-w-md p-8 fade-in">
+            <div class="bg-white/10 backdrop-blur-xl border border-white/20 shadow-2xl rounded-3xl p-8 text-center">
+                <div class="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-6 shadow-inner text-white">
+                    <!-- Lock Icon -->
+                    <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                </div>
+                <h1 class="text-3xl font-light text-white mb-2 tracking-widest">PRIVATE SPACE</h1>
+                <p class="text-blue-200 text-sm mb-8 tracking-wider">LOCKED GALLERY</p>
+
+                <form id="login-form" class="space-y-4">
+                    <input type="password" id="password-input" placeholder="请输入访问密码" class="w-full px-6 py-4 bg-black/20 border border-white/10 rounded-xl text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-blue-400/50 text-center tracking-widest text-lg" autofocus>
+                    <p id="login-error" class="text-red-400 text-sm hidden">密码错误</p>
+                    <button type="submit" class="w-full py-4 bg-white text-slate-900 rounded-xl font-medium hover:bg-blue-50 transition-all shadow-lg flex items-center justify-center gap-2 group">
+                        <!-- Unlock Icon -->
+                        <svg class="icon group-hover:scale-110 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
+                        <span>解锁相册</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 主应用界面 ==================== -->
+    <div id="app-view" class="hidden min-h-screen bg-slate-50">
+        <nav class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200/60 px-6 py-4">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-slate-900 rounded-lg flex items-center justify-center text-white">
+                        <!-- Camera Icon -->
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold tracking-tight text-slate-900">My Gallery</h1>
+                        <p class="text-xs text-slate-500 font-medium">共 <span id="total-count">0</span> 个精彩瞬间</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 w-full md:w-auto">
+                    <div id="category-list" class="flex-1 md:flex-none flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 scrollbar-hide"></div>
+                    <div class="border-l border-slate-200 h-6 mx-2 hidden md:block"></div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <button onclick="openManageModal()" class="p-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-100 rounded-full transition-colors shadow-sm" title="管理相册">
+                            <!-- Settings Icon -->
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        </button>
+                        <button onclick="openUploadModal()" class="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-full shadow-lg shadow-blue-200 transition-all active:scale-95 whitespace-nowrap">
+                            <!-- Upload Icon -->
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            <span class="hidden sm:inline">上传</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="max-w-7xl mx-auto px-6 py-8">
+            <div id="gallery-grid" class="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6"></div>
+            <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-slate-400">
+                <!-- Search Icon -->
+                <svg class="icon-xl mb-4 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <p>该分类下暂无内容</p>
+            </div>
+        </main>
+
+        <footer class="py-8 text-center text-slate-400 text-sm">
+            <p>&copy; 2025 Secret Gallery. 离线增强版</p>
+        </footer>
+    </div>
+
+    <!-- ==================== 弹窗：上传文件 ==================== -->
+    <div id="upload-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] fade-in">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h3 class="font-semibold text-lg text-slate-800">上传新内容</h3>
+                <button onclick="closeUploadModal()" class="p-1 hover:bg-slate-200 rounded-full transition-colors">
+                    <svg class="icon text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            
+            <div class="p-6 overflow-y-auto">
+                <div id="upload-placeholder" onclick="document.getElementById('file-input').click()" class="border-2 border-dashed border-slate-300 rounded-xl p-12 flex flex-col items-center justify-center cursor-pointer hover:border-blue-500 hover:bg-blue-50/30 transition-all group">
+                    <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                        <svg class="icon-lg text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                    </div>
+                    <p class="text-slate-600 font-medium">点击选择图片或视频</p>
+                    <p class="text-slate-400 text-sm mt-1">支持 JPG, PNG, MP4</p>
+                </div>
+
+                <div id="upload-preview-area" class="hidden space-y-6">
+                    <div class="relative rounded-lg overflow-hidden bg-black aspect-video flex items-center justify-center">
+                        <img id="preview-image" class="h-full w-full object-contain hidden">
+                        <video id="preview-video" class="max-h-full max-w-full hidden" muted></video>
+                        <button onclick="resetUpload()" class="absolute top-2 right-2 bg-black/50 hover:bg-red-500 text-white p-2 rounded-full backdrop-blur-sm transition-colors">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                    </div>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">标题</label>
+                            <input type="text" id="upload-title" class="w-full px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="给它起个名字...">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">选择相册</label>
+                                <select id="upload-category" class="w-full px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"></select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">地点</label>
+                                <input type="text" id="upload-location" class="w-full px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none" placeholder="例如：北京">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <input type="file" id="file-input" class="hidden" accept="image/*,video/*" onchange="handleFileSelect(this)">
+            </div>
+
+            <div id="upload-actions" class="hidden p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
+                <button onclick="closeUploadModal()" class="px-4 py-2 text-slate-600 hover:bg-slate-200 rounded-lg transition-colors font-medium">取消</button>
+                <button onclick="confirmUpload()" class="px-6 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 transition-colors shadow-lg shadow-slate-200 font-medium flex items-center gap-2">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <span>确认发布</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 弹窗：相册管理 ==================== -->
+    <div id="manage-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh] fade-in">
+            <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                <h3 class="font-semibold text-lg text-slate-800 flex items-center gap-2">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    管理相册
+                </h3>
+                <button onclick="closeManageModal()" class="p-1 hover:bg-slate-200 rounded-full transition-colors">
+                    <svg class="icon text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="p-6 overflow-y-auto">
+                <p class="text-sm text-slate-500 mb-2">现有相册</p>
+                <div id="manage-list" class="space-y-3 mb-6"></div>
+                <div class="pt-4 border-t border-slate-100">
+                    <p class="text-sm text-slate-500 mb-3">新建相册</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="new-category-input" placeholder="输入新相册名称..." class="flex-1 px-4 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 text-sm">
+                        <button onclick="addNewCategory()" class="px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-medium hover:bg-slate-800 transition-colors">添加</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 弹窗：灯箱 (大图查看) ==================== -->
+    <div id="lightbox-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/95 backdrop-blur-md p-4">
+        <button onclick="closeLightbox()" class="absolute top-6 right-6 p-2 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors z-50">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+        <div class="relative max-w-6xl w-full flex flex-col items-center">
+            <div id="lightbox-content" class="max-h-[80vh] w-full flex justify-center"></div>
+            <div class="mt-6 text-center">
+                <h2 id="lightbox-title" class="text-white text-2xl font-light mb-2"></h2>
+                <div class="flex items-center justify-center gap-6 text-white/60 text-sm">
+                    <span class="flex items-center gap-1"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg> <span id="lightbox-location"></span></span>
+                    <span class="flex items-center gap-1"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> <span id="lightbox-date"></span></span>
+                    <span id="lightbox-category" class="px-2 py-0.5 bg-white/10 rounded text-xs border border-white/10"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JavaScript 逻辑 ==================== -->
+    <script>
+        // --- 核心数据 (尝试从本地存储读取相册分类) ---
+        // 默认数据
+        const DEFAULT_CATEGORIES = ["风景", "旅行", "生活", "人文"];
+        const DEFAULT_ITEMS = [
+            { id: 1, type: 'image', url: "https://images.unsplash.com/photo-1493246507139-91e8fad9978e?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80", category: "风景", title: "阿尔卑斯山的清晨", date: "2023-10-15", location: "瑞士" },
+            { id: 2, type: 'image', url: "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80", category: "旅行", title: "Cinque Terre", date: "2023-09-20", location: "意大利" },
+            { id: 3, type: 'video', url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Ocean.mp4", category: "风景", title: "海浪的声音", date: "2023-11-12", location: "太平洋" },
+            { id: 4, type: 'image', url: "https://images.unsplash.com/photo-1523906834658-6e24ef2386f9?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80", category: "人文", title: "威尼斯漫步", date: "2023-09-22", location: "威尼斯" },
+            { id: 5, type: 'image', url: "https://images.unsplash.com/photo-1554080353-a576cf803bda?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80", category: "生活", title: "午后咖啡", date: "2023-12-10", location: "首尔" },
+        ];
+
+        let categories = loadData('my_gallery_categories', DEFAULT_CATEGORIES);
+        let items = [...DEFAULT_ITEMS]; // 每次刷新重置图片数据（因为图片无法存入本地缓存而不爆内存）
+        let currentCategory = "全部";
+        let tempFile = null;
+        let tempFileUrl = null;
+
+        // --- 本地存储工具函数 ---
+        function saveData(key, data) {
+            try { localStorage.setItem(key, JSON.stringify(data)); } catch(e) { console.error("Save failed", e); }
+        }
+        function loadData(key, defaultData) {
+            try {
+                const saved = localStorage.getItem(key);
+                return saved ? JSON.parse(saved) : defaultData;
+            } catch(e) { return defaultData; }
+        }
+
+        // --- 初始化 ---
+        window.onload = function() {
+            // 不再需要等待外部图标库加载
+            renderCategories();
+            renderGallery();
+        };
+
+        // --- 登录逻辑 ---
+        const loginForm = document.getElementById('login-form');
+        loginForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const password = document.getElementById('password-input').value;
+            if (password === '070612') {
+                document.getElementById('login-view').classList.add('hidden');
+                document.getElementById('app-view').classList.remove('hidden');
+                document.getElementById('app-view').classList.add('fade-in');
+            } else {
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        });
+
+        // --- 渲染函数 ---
+        function renderCategories() {
+            const container = document.getElementById('category-list');
+            const displayCats = ["全部", ...categories, "视频"];
+            
+            container.innerHTML = displayCats.map(cat => `
+                <button onclick="setCategory('${cat}')" 
+                    class="px-4 py-2 rounded-full text-sm font-medium transition-all whitespace-nowrap ${currentCategory === cat ? 'bg-slate-900 text-white shadow-md transform scale-105' : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'}">
+                    ${cat}
+                </button>
+            `).join('');
+        }
+
+        function renderGallery() {
+            const grid = document.getElementById('gallery-grid');
+            const emptyState = document.getElementById('empty-state');
+            const totalCount = document.getElementById('total-count');
+
+            const filteredItems = items.filter(item => {
+                if (currentCategory === "全部") return true;
+                if (currentCategory === "视频") return item.type === 'video';
+                return item.category === currentCategory;
+            });
+
+            totalCount.innerText = filteredItems.length;
+
+            if (filteredItems.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                grid.innerHTML = filteredItems.map(item => `
+                    <div onclick="openLightbox(${item.id})" class="group relative break-inside-avoid cursor-pointer rounded-2xl overflow-hidden bg-white shadow-sm hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1">
+                        ${item.type === 'video' ? `
+                            <div class="relative">
+                                <video src="${item.url}" class="w-full h-auto object-cover" muted loop playsinline onmouseover="this.play().catch(e=>{})" onmouseout="this.pause()"></video>
+                                <div class="absolute top-3 right-3 w-8 h-8 bg-black/50 backdrop-blur-sm rounded-full flex items-center justify-center text-white/90">
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+                                </div>
+                            </div>
+                        ` : `
+                            <img src="${item.url}" class="w-full h-auto object-cover" loading="lazy">
+                        `}
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-6 pointer-events-none">
+                            <span class="text-blue-300 text-xs font-medium mb-1 tracking-wider uppercase">${item.category}</span>
+                            <h3 class="text-white font-medium text-lg leading-tight">${item.title}</h3>
+                            <div class="flex items-center gap-4 mt-2 text-white/70 text-xs">
+                                <span class="flex items-center gap-1"><svg class="icon" style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg> ${item.location}</span>
+                                <span class="flex items-center gap-1"><svg class="icon" style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> ${item.date}</span>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function setCategory(cat) {
+            currentCategory = cat;
+            renderCategories();
+            renderGallery();
+        }
+
+        // --- 灯箱逻辑 ---
+        function openLightbox(id) {
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            const modal = document.getElementById('lightbox-modal');
+            const content = document.getElementById('lightbox-content');
+            
+            content.innerHTML = item.type === 'video' ? 
+                `<video src="${item.url}" controls autoplay class="max-w-full max-h-full rounded-lg shadow-2xl bg-black"></video>` :
+                `<img src="${item.url}" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl">`;
+            
+            document.getElementById('lightbox-title').innerText = item.title;
+            document.getElementById('lightbox-location').innerText = item.location;
+            document.getElementById('lightbox-date').innerText = item.date;
+            document.getElementById('lightbox-category').innerText = item.category;
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeLightbox() {
+            const modal = document.getElementById('lightbox-modal');
+            modal.classList.add('hidden');
+            document.getElementById('lightbox-content').innerHTML = '';
+        }
+
+        // --- 上传逻辑 ---
+        function openUploadModal() {
+            document.getElementById('upload-modal').classList.remove('hidden');
+            const select = document.getElementById('upload-category');
+            select.innerHTML = categories.map(c => `<option value="${c}">${c}</option>`).join('');
+        }
+
+        function closeUploadModal() {
+            document.getElementById('upload-modal').classList.add('hidden');
+            resetUpload();
+        }
+
+        function handleFileSelect(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                tempFile = file;
+                tempFileUrl = URL.createObjectURL(file);
+                
+                document.getElementById('upload-placeholder').classList.add('hidden');
+                document.getElementById('upload-preview-area').classList.remove('hidden');
+                document.getElementById('upload-actions').classList.remove('hidden');
+
+                const isVideo = file.type.startsWith('video/');
+                const imgPreview = document.getElementById('preview-image');
+                const videoPreview = document.getElementById('preview-video');
+                
+                if (isVideo) {
+                    imgPreview.classList.add('hidden');
+                    videoPreview.classList.remove('hidden');
+                    videoPreview.src = tempFileUrl;
+                } else {
+                    videoPreview.classList.add('hidden');
+                    imgPreview.classList.remove('hidden');
+                    imgPreview.src = tempFileUrl;
+                }
+                
+                document.getElementById('upload-title').value = file.name.split('.')[0];
+            }
+        }
+
+        function resetUpload() {
+            tempFile = null;
+            tempFileUrl = null;
+            document.getElementById('file-input').value = '';
+            document.getElementById('upload-placeholder').classList.remove('hidden');
+            document.getElementById('upload-preview-area').classList.add('hidden');
+            document.getElementById('upload-actions').classList.add('hidden');
+            document.getElementById('upload-title').value = '';
+            document.getElementById('upload-location').value = '';
+        }
+
+        function confirmUpload() {
+            if (!tempFile) return;
+            const newItem = {
+                id: Date.now(),
+                type: tempFile.type.startsWith('video/') ? 'video' : 'image',
+                url: tempFileUrl,
+                category: document.getElementById('upload-category').value,
+                title: document.getElementById('upload-title').value || "未命名",
+                location: document.getElementById('upload-location').value || "未知地点",
+                date: new Date().toISOString().split('T')[0]
+            };
+            items.unshift(newItem);
+            renderGallery();
+            closeUploadModal();
+        }
+
+        // --- 相册管理逻辑 ---
+        function openManageModal() {
+            document.getElementById('manage-modal').classList.remove('hidden');
+            renderManageList();
+        }
+
+        function closeManageModal() {
+            document.getElementById('manage-modal').classList.add('hidden');
+        }
+
+        function renderManageList() {
+            const list = document.getElementById('manage-list');
+            list.innerHTML = categories.map((cat, index) => `
+                <div class="flex items-center justify-between p-3 bg-slate-50 border border-slate-100 rounded-lg group hover:border-blue-200 transition-colors">
+                    <span class="text-slate-700 font-medium">${cat}</span>
+                    <div class="flex items-center gap-1 opacity-100 transition-opacity">
+                        <button onclick="promptRename(${index})" class="p-1.5 text-blue-600 hover:bg-blue-100 rounded-md" title="重命名">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                        </button>
+                        <button onclick="deleteCategory('${cat}')" class="p-1.5 text-red-500 hover:bg-red-100 rounded-md" title="删除">
+                            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addNewCategory() {
+            const input = document.getElementById('new-category-input');
+            const val = input.value.trim();
+            if (val && !categories.includes(val)) {
+                categories.push(val);
+                saveData('my_gallery_categories', categories); // 保存到本地
+                input.value = '';
+                renderManageList();
+                renderCategories();
+            } else if (categories.includes(val)) {
+                alert('该相册已存在');
+            }
+        }
+
+        function promptRename(index) {
+            const oldName = categories[index];
+            const newName = prompt("请输入新的相册名称:", oldName);
+            if (newName && newName.trim() !== "" && newName !== oldName) {
+                categories[index] = newName;
+                saveData('my_gallery_categories', categories); // 保存到本地
+                items.forEach(item => {
+                    if (item.category === oldName) item.category = newName;
+                });
+                renderManageList();
+                renderCategories();
+                renderGallery();
+            }
+        }
+
+        function deleteCategory(catName) {
+            if (confirm(`确定要删除相册"${catName}"吗？照片不会被删除，但分类信息可能会丢失。`)) {
+                categories = categories.filter(c => c !== catName);
+                saveData('my_gallery_categories', categories); // 保存到本地
+                if (currentCategory === catName) currentCategory = "全部";
+                renderManageList();
+                renderCategories();
+                renderGallery();
+            }
+        }
+    </script>
+</body>
+</html>
